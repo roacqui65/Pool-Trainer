@@ -1,6 +1,4 @@
 
-
-
 name: Creazione dell'APK di Pool Trainer
 
 on:
@@ -25,21 +23,46 @@ jobs:
       - name: Extract project
         run: |
           unzip -o Pool-Trainer-preparato-build-APK.zip -d project
-          find project -name gradlew -type f
+          echo "Contenuto progetto:"
+          find project -name gradlew -o -name gradle-wrapper.properties
+
+      - name: Install Gradle
+        run: |
+          PROPS=$(find project -name gradle-wrapper.properties -type f | head -n 1)
+
+          if [ -z "$PROPS" ]; then
+            echo "ERRORE: gradle-wrapper.properties non trovato"
+            exit 1
+          fi
+
+          DIST=$(grep '^distributionUrl=' "$PROPS" | cut -d= -f2- | sed 's/\\:/:/g')
+          VERSION=$(echo "$DIST" | sed -E 's/.*gradle-([0-9.]+)-(bin|all)\.zip/\1/')
+
+          if [ -z "$VERSION" ] || [ "$VERSION" = "$DIST" ]; then
+            echo "ERRORE: versione Gradle non identificata"
+            exit 1
+          fi
+
+          echo "Installazione Gradle $VERSION"
+          wget "https://services.gradle.org/distributions/gradle-${VERSION}-bin.zip"
+          unzip -q "gradle-${VERSION}-bin.zip" -d /opt/gradle
+          echo "/opt/gradle/gradle-${VERSION}/bin" >> "$GITHUB_PATH"
 
       - name: Build APK
         run: |
           GRADLEW=$(find project -name gradlew -type f | head -n 1)
+
           if [ -z "$GRADLEW" ]; then
             echo "ERRORE: gradlew non trovato"
             exit 1
           fi
+
           cd "$(dirname "$GRADLEW")"
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          gradle assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Pool-Trainer-APK
           path: project/**/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
